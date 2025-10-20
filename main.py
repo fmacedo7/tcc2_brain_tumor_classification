@@ -109,6 +109,29 @@ test_images = pd.DataFrame(test_data)
 #Generate Images bellow
 
 def create_data_generators(train_images, val_images, test_images, image_size=(224, 224), batch_size=32):
+    """Creates and configures data generators for training, validation, and testing.
+
+    This function takes pandas DataFrames containing file paths and labels for
+    training, validation, and test sets. It then creates and configures
+    `ImageDataGenerator` instances for each set, applying data augmentation
+    to the training set.
+
+    Args:
+        train_images (pd.DataFrame): DataFrame with 'filepaths' and 'labels'
+            for the training set.
+        val_images (pd.DataFrame): DataFrame with 'filepaths' and 'labels' for
+            the validation set.
+        test_images (pd.DataFrame): DataFrame with 'filepaths' and 'labels' for
+            the test set.
+        image_size (tuple, optional): The target size for the images. Defaults
+            to (224, 224).
+        batch_size (int, optional): The batch size for the generators.
+            Defaults to 32.
+
+    Returns:
+        tuple: A tuple containing the training, validation, and test data
+            generators (`train_generator`, `val_generator`, `test_generator`).
+    """
     input_shape = image_size + (3,)
 
     train_datagen = ImageDataGenerator(
@@ -169,6 +192,18 @@ train_generator, val_generator, test_generator = create_data_generators(train_im
 #------------- Show some images from data generator -------------#
 
 def show_images_with_labels(generator, num_images=25):
+    """Displays a grid of images with their corresponding labels.
+
+    This function takes a data generator and displays a grid of images
+    sourced from it. Each image is titled with its predicted label. The number
+    of images to display can be customized.
+
+    Args:
+        generator (keras.preprocessing.image.ImageDataGenerator): The data
+            generator to source images from.
+        num_images (int, optional): The number of images to display.
+            Defaults to 25.
+    """
     x, y = next(generator)
     class_labels = list(generator.class_indices.keys())
 
@@ -192,7 +227,48 @@ Label 3: Pituitary Tumor
 #----------- Callbacks ------------#
 
 class CustomCallback(tf.keras.callbacks.Callback):
+    """A custom Keras callback for advanced training control.
+
+    This callback provides several functionalities:
+    - Prints training progress and performance at the end of each epoch.
+    - Implements a patience-based learning rate reduction schedule.
+    - Stores the best model weights based on validation loss.
+    - Allows for early stopping based on a separate patience parameter.
+    - Can prompt the user to continue training at a specified epoch.
+
+    Attributes:
+        model: The Keras model being trained.
+        patience (int): Number of epochs with no improvement after which
+            learning rate will be reduced.
+        stop_patience (int): Number of epochs with no improvement after which
+            training will be stopped.
+        accuracy_threshold (float): The accuracy threshold to monitor.
+        learning_rate_factor (float): Factor by which the learning rate will
+            be reduced.
+        batches (int): The number of batches in the training generator.
+        epochs (int): The total number of epochs for training.
+        ask_epoch (int): The epoch at which to ask the user for continuation.
+        best_weights: Stores the weights of the model with the best validation loss.
+        best_loss (float): The best validation loss observed so far.
+        wait (int): Counter for patience.
+    """
     def __init__(self, model, patience, stop_patience, accuracy_threshold, learning_rate_factor, batches, epochs, ask_epoch):
+        """Initializes the CustomCallback.
+
+        Args:
+            model: The Keras model being trained.
+            patience (int): Number of epochs with no improvement after which
+                learning rate will be reduced.
+            stop_patience (int): Number of epochs with no improvement after
+                which training will be stopped.
+            accuracy_threshold (float): The accuracy threshold to monitor.
+            learning_rate_factor (float): Factor by which the learning rate
+                will be reduced.
+            batches (int): The number of batches in the training generator.
+            epochs (int): The total number of epochs for training.
+            ask_epoch (int): The epoch at which to ask the user for
+                continuation.
+        """
         super(CustomCallback, self).__init__()
         self.model = model
         self.patience = patience
@@ -207,6 +283,15 @@ class CustomCallback(tf.keras.callbacks.Callback):
         self.wait = 0
 
     def on_train_begin(self, logs=None):
+        """Initializes and prints training parameters at the beginning of training.
+
+        This method is called once at the beginning of the training process.
+        It prints the total number of epochs, batch size, and the initial
+        learning rate of the model's optimizer.
+
+        Args:
+            logs (dict, optional): Currently unused in Keras. Defaults to None.
+        """
         print("Training has started.")
         print(f"Number of epochs: {self.epochs}")
         print(f"Batch size: {self.batches}")
@@ -217,9 +302,31 @@ class CustomCallback(tf.keras.callbacks.Callback):
             print("Warning: Optimizer not yet compiled.")
 
     def on_epoch_begin(self, epoch, logs=None):
+        """Records the start time at the beginning of each epoch.
+
+        Args:
+            epoch (int): The index of the current epoch.
+            logs (dict, optional): Currently unused in Keras. Defaults to None.
+        """
         self.start_time = time.time()
 
     def on_epoch_end(self, epoch, logs=None):
+        """Performs actions at the end of each epoch.
+
+        This method is called at the end of each epoch and is responsible for:
+        - Logging training and validation metrics.
+        - Checking for improvement in validation loss and updating best weights.
+        - Reducing the learning rate if validation loss plateaus.
+        - Prompting the user for continuation at a specific epoch.
+        - Stopping training early if validation loss does not improve for a
+          set number of epochs.
+        - Printing the duration of the epoch.
+
+        Args:
+            epoch (int): The index of the current epoch.
+            logs (dict, optional): Dictionary of logs containing metrics like
+                loss, accuracy, val_loss, etc. Defaults to None.
+        """
         current_loss = logs.get('loss')
         current_accuracy = logs.get('accuracy')
         val_loss = logs.get('val_loss')
@@ -261,6 +368,11 @@ class CustomCallback(tf.keras.callbacks.Callback):
         print(f"Epoch Duration: {epoch_duration:.2f} seconds")
 
     def on_train_end(self, logs=None):
+        """Prints the total training duration at the end of training.
+
+        Args:
+            logs (dict, optional): Currently unused in Keras. Defaults to None.
+        """
         total_duration = time.time() - self.start_time
         print(f"Total Training Duration: {total_duration:.2f} seconds")
         print("Training has ended.")
@@ -268,6 +380,16 @@ class CustomCallback(tf.keras.callbacks.Callback):
 #--------- Training History ---------#
 
 def plot_training_history(history):
+    """Plots the training and validation history of a Keras model.
+
+    This function generates two plots: one for training and validation loss,
+    and another for training and validation accuracy. It also annotates the
+    plots with the best epoch for both metrics.
+
+    Args:
+        history (keras.callbacks.History): The history object returned by the
+            `fit` method of a Keras model.
+    """
     loss = history.history['loss']
     val_loss = history.history['val_loss']
     accuracy = history.history['accuracy']
@@ -355,6 +477,16 @@ model.summary()
 #Callbacks Parameters
 
 def on_train_begin(self, logs=None):
+    """Sets the learning rate at the beginning of training.
+
+    This function is intended to be used as a callback to set the learning rate
+    of the model's optimizer to a specific value at the start of the training
+    process.
+
+    Args:
+        self: An object that has a `model` attribute with an optimizer.
+        logs (dict, optional): Currently unused in Keras. Defaults to None.
+    """
     tf.keras.backend.set_value(self.model.optimizer.lr, 1e-4)
     print("Training has started.")
     print(f"Initial Learning rate: {tf.keras.backend.get_value(self.model.optimizer.lr)}")
@@ -405,15 +537,20 @@ history = model.fit(
 #Evaluete Model
 
 def calculate_custom_batch_size(test_data_length, max_batch_size=80):
-    """
-    Calcula o tamanho de lote personalizado com base no comprimento dos dados de teste.
+    """Calculates a custom batch size based on the length of the test data.
+
+    This function finds the largest divisor of the `test_data_length` that is
+    less than or equal to the `max_batch_size`. This is useful for ensuring
+    that the test data can be evenly divided into batches.
 
     Args:
-    - test_data_length (int): Comprimento dos dados de teste.
-    - max_batch_size (int, opcional): Tamanho máximo do lote. Padrão é 80.
+        test_data_length (int): The total number of samples in the test data.
+        max_batch_size (int, optional): The maximum allowed batch size.
+            Defaults to 80.
 
     Returns:
-    - custom_batch_size (int): Tamanho do lote personalizado calculado.
+        int: The calculated custom batch size. Returns 1 if no suitable
+            divisor is found.
     """
     for divisor in range(1, test_data_length + 1):
         if test_data_length % divisor == 0 and test_data_length // divisor <= max_batch_size:
@@ -422,13 +559,18 @@ def calculate_custom_batch_size(test_data_length, max_batch_size=80):
     return 1  # Valor de fallback, caso nenhum divisor adequado seja encontrado
 
 def evaluate_model_with_generator(model, data_generator, name):
-    """
-    Avalia o modelo usando um gerador de dados e imprime a perda e a precisão.
+    """Evaluates the model using a data generator and prints the results.
+
+    This function takes a trained Keras model and a data generator, evaluates
+    the model's performance on the data provided by the generator, and prints
+    the resulting loss and accuracy.
 
     Args:
-    - model (keras.Model): O modelo Keras a ser avaliado.
-    - data_generator (keras.preprocessing.image.ImageDataGenerator): O gerador de dados.
-    - name (str): O nome do conjunto de dados sendo avaliado (para exibição).
+        model (keras.Model): The Keras model to be evaluated.
+        data_generator (keras.preprocessing.image.ImageDataGenerator): The
+            data generator for the evaluation set.
+        name (str): The name of the dataset being evaluated (e.g.,
+            "Training", "Validation", "Test").
     """
     loss, accuracy = model.evaluate(data_generator, verbose=0)
     print(f"{name} - Loss: {loss:.4f} - Accuracy: {accuracy:.4f}")
@@ -449,9 +591,19 @@ def plot_confusion_matrix(cm, classes,
                           normalize=False,
                           title='Confusion matrix',
                           cmap=plt.cm.Blues):
-    """
-    This function prints and plots the confusion matrix.
+    """Prints and plots the confusion matrix.
+
     Normalization can be applied by setting `normalize=True`.
+
+    Args:
+        cm (numpy.ndarray): The confusion matrix to be plotted.
+        classes (list): A list of class names for the labels.
+        normalize (bool, optional): Whether to normalize the confusion
+            matrix. Defaults to False.
+        title (str, optional): The title for the plot. Defaults to
+            'Confusion matrix'.
+        cmap (matplotlib.colors.Colormap, optional): The colormap to use
+            for the plot. Defaults to plt.cm.Blues.
     """
     plt.imshow(cm, interpolation='nearest', cmap=cmap)
     plt.title(title)
